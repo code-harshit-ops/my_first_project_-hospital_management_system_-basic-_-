@@ -1,0 +1,730 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#define MAX 100
+#define MAX_ITEMS 10
+
+struct Date {
+    int day;
+    int month;
+    int year;
+};
+
+typedef struct {
+    int id;
+    char name[50];
+    char btype[5];
+    char disease[50];
+    char date[20];
+    char address[20];
+    char ondoc[50];
+    char medic[200];
+    int age;
+    char gender;
+    char contact[15];
+    struct Date admissionDate;
+} patient_t;
+
+union ServiceType {
+    struct {
+        char wardType[20];
+        int daysStayed;
+    } accommodation;
+    struct {
+        char testName[30];
+        char department[30];
+    } laboratory;
+    struct {
+        char medicineName[30];
+        int quantity;
+    } pharmacy;
+};
+
+typedef struct {
+    int itemId;
+    char serviceCategory[20];
+    union ServiceType service;
+    float amount;
+    struct Date billDate;
+} BillingItem;
+
+typedef struct {
+    int billId;
+    int patientId;
+    BillingItem items[MAX_ITEMS];
+    int itemCount;
+    float totalAmount;
+    struct Date billDate;
+} Bill;
+
+patient_t patients[MAX];
+int patient_count = 0;
+
+patient_t currentPatient;
+Bill currentBill;
+
+void select_ui(int n);
+void delay(int ms);
+void interface_ui(int n);
+void viewpatient();
+void addpatient();
+void addBillingItem();
+float calculateCharges(BillingItem *item);
+void generateBill();
+void viewBill();
+void saveToFileBill(Bill *bill);
+void readFromFileBills();
+void savePatientToFile(patient_t *p);
+void loadPatientsFromFile();
+int searchPatientById(int id);
+void printPatientDetails(int idx);
+void rewritePatientsFile();
+void doctorUI();
+void staffUI();
+void dischargePatientByIndex(int idx);
+
+int main() {
+    int n;
+    loadPatientsFromFile();
+
+    printf("Select the user interface \n\n\n");
+    delay(1000);
+    printf("\t\t\t\t⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐\n");
+    printf("\t\t\t\t ⊔||| 1. Patient ⎮⎮|⊔\n");
+    printf("\t\t\t\t⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐\n");
+    printf("\t\t\t\t ⊔||| 2. Doctor |||⊔\n");
+    printf("\t\t\t\t⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐\n");
+    printf("\t\t\t\t ⊔||| 3. Staff |||⊔\n");
+    printf("\t\t\t\t⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐⊏⊐\n");
+    printf("\n\nEnter the user interface 1,2,3 (input in 1,2,3): ");
+    if (scanf("%d", &n) != 1) {
+        fprintf(stderr,"Invalid input. Exiting.\n");
+        return 0;
+    }
+    getchar();
+    select_ui(n);
+    interface_ui(n);
+    return 0;
+}
+void delay(int ms) 
+{
+    clock_t start = clock();
+    while ((clock() - start) * 1000 / CLOCKS_PER_SEC < ms);
+}
+
+void select_ui(int n) {
+    if (n == 1) {
+        printf("\n\n\nPatient interface selected !\n\n");
+        delay(500);
+    } 
+    else if (n == 2) {
+        printf("\n\nDoctor interface selected !\n\n");
+        delay(500);
+    } 
+    else if (n == 3) {
+        printf("\n\nStaff interface selected !\n\n");
+        delay(500);
+    } 
+    else {
+        fprintf(stderr, "Enter valid input from 1,2,3 !\n\n");
+    }
+}
+
+void interface_ui(int n) {
+    if (n == 1) {
+        int choice;
+        do {
+            printf("\n--- Patient Menu ---\n");
+            printf("1. View patient list\n");
+            printf("2. Add patient\n");
+            printf("3. Billing: Add item for current patient\n");
+            printf("4. Generate bill for current patient\n");
+            printf("5. View current bill\n");
+            printf("6. View previous bills\n");
+            printf("7. Search patient by ID\n");
+            printf("8. Exit patient menu\n\n\n");
+            printf("Enter option (1-8): ");
+            if (scanf("%d", &choice) != 1) {
+                fprintf(stderr, "Bad input. Returning to main.\n");
+                return;
+            }
+            getchar();
+            switch (choice) {
+                case 1: viewpatient(); break;
+                case 2: addpatient(); break;
+                case 3: addBillingItem(); break;
+                case 4: generateBill(); break;
+                case 5: viewBill(); break;
+                case 6: readFromFileBills(); break;
+                case 7: {
+                    int id;
+                    printf("Enter patient ID to search: ");
+                    if (scanf("%d", &id) != 1) 
+                    { 
+                        getchar(); 
+                        break; 
+                    }
+                    getchar();
+                    int idx = searchPatientById(id);
+                    if (idx == -1) fprintf(stderr, "Patient with ID %d not found.\n", id);
+                    else printPatientDetails(idx);
+                    break;
+                }
+                case 8: return;
+                default: fprintf(stderr, "Invalid choice\n");
+            }
+        } while (1);
+    } else if (n == 2) {
+        doctorUI();
+    } else if (n == 3) {
+        staffUI();
+    } else {
+        fprintf(stderr, "Invalid interface selected earlier.\n");
+    }
+}
+
+void viewpatient() {
+    if (patient_count == 0) 
+    {
+        delay(1500);
+        fprintf(stderr, "\nNO PATIENT FOUND ! 😭\n\n");
+        delay(2000);
+        return;
+    }
+    printf("\n\t\t\t\t PATIENT LIST\n");
+    printf("---------------------------------------------------------------\n");
+    for (int i = 0; i < patient_count; i++) 
+    {
+        delay(200);
+        printf("NAME: %-20s | ID: %-4d | Age: %-3d | Doctor: %s\n",patients[i].name, patients[i].id, patients[i].age, patients[i].ondoc);
+    }
+    printf("---------------------------------------------------------------\n");
+    delay (5000);
+}
+
+void addpatient() {
+    patient_t P;
+    memset(&P, 0, sizeof(P));
+
+    printf("\n-------------------------------------------------------------\n");
+    printf("Enter the name of the patient: ");
+    fgets(P.name, sizeof(P.name), stdin);
+    P.name[strcspn(P.name, "\n")] = '\0';
+
+    delay(500);
+    printf("\nEnter the patient id : ");
+    if (scanf("%d", &P.id) != 1) {
+        fprintf(stderr, "Invalid id input. Aborting add.\n");
+        getchar();
+        return;
+    }
+    getchar();
+
+    delay(500);
+    printf("Enter age: ");
+    if (scanf("%d", &P.age) != 1) { fprintf(stderr, "Invalid age. Aborting add.\n"); getchar(); return; }
+    getchar();
+
+    delay(500);
+    printf("Enter Gender (M/F): ");
+    if (scanf(" %c", &P.gender) != 1) P.gender = 'U';
+    getchar();
+
+    delay(500);
+    printf("Enter Contact Number: ");
+    fgets(P.contact, sizeof(P.contact), stdin);
+    P.contact[strcspn(P.contact, "\n")] = '\0';
+
+    mark_btype:
+    delay(500);
+    printf("Enter the blood type: ");
+    fgets(P.btype, sizeof(P.btype), stdin);
+    if (P.btype[0] == '\n') 
+    goto mark_btype;
+
+    P.btype[strcspn(P.btype, "\n")] = '\0';
+    if (strlen(P.btype) > 3) 
+    {
+        fprintf(stderr, "\nEnter a valid blood type !\n\n"); 
+        goto mark_btype; 
+    }
+
+    delay(500);
+    printf("Enter the disease: ");
+    fgets(P.disease, sizeof(P.disease), stdin);
+    P.disease[strcspn(P.disease, "\n")] = '\0';
+
+    delay(500);
+    printf("Enter the Room no. : ");
+    fgets(P.address, sizeof(P.address), stdin);
+    P.address[strcspn(P.address, "\n")] = '\0';
+
+    delay(500);
+    printf("Enter the Doctor on duty: ");
+    fgets(P.ondoc, sizeof(P.ondoc), stdin);
+    P.ondoc[strcspn(P.ondoc, "\n")] = '\0';
+
+    delay(500);
+    printf("Enter medicines/notes (optional): ");
+    fgets(P.medic, sizeof(P.medic), stdin);
+    P.medic[strcspn(P.medic, "\n")] = '\0';
+
+    time_t t = time(NULL);
+    struct tm *tm_now = localtime(&t);
+    P.admissionDate.day = tm_now->tm_mday;
+    P.admissionDate.month = tm_now->tm_mon + 1;
+    P.admissionDate.year = tm_now->tm_year + 1900;
+
+    if (patient_count < MAX) {
+        patients[patient_count++] = P;
+        savePatientToFile(&P);
+        printf("\nPatient added locally and saved!\n");
+
+        currentPatient = P;
+        currentBill.billId = P.id;
+        currentBill.patientId = P.id;
+        currentBill.itemCount = 0;
+        currentBill.totalAmount = 0;
+    } else {
+        fprintf(stderr, "Patient storage full. Cannot add.\n");
+    }
+}
+
+void savePatientToFile(patient_t *p) {
+    FILE *fp = fopen("patients.dat", "ab");
+    if (fp != NULL) {
+        fwrite(p, sizeof(patient_t), 1, fp);
+        fclose(fp);
+    } else {
+        fprintf(stderr, "Warning: could not open patients.dat for writing.\n");
+    }
+}
+
+void loadPatientsFromFile() {
+    FILE *fp = fopen("patients.dat", "rb");
+    if (fp != NULL) {
+        patient_t tmp;
+        patient_count = 0;
+        while (fread(&tmp, sizeof(patient_t), 1, fp) == 1) 
+        {
+            if (patient_count < MAX) 
+            {
+                patients[patient_count++] = tmp;
+            }
+            else break;
+        }
+        fclose(fp);
+    }
+}
+
+int searchPatientById(int id) {
+    for (int i = 0; i < patient_count; i++) {
+        if (patients[i].id == id) return i;
+    }
+    return -1;
+}
+
+void printPatientDetails(int idx) {
+    if (idx < 0 || idx >= patient_count) 
+    {
+        fprintf(stderr, "Invalid index\n"); 
+        return; 
+    }
+    patient_t *p = &patients[idx];
+    delay(800);
+    printf("\n----- Patient Details -----\n");
+    printf("ID: %d\nName: %s\nAge: %d\nGender: %c\nContact: %s\nBlood: %s\nDisease: %s\nDoctor: %s\nRoom: %s\nMedicines/Notes: %s\nAdmission: %d/%d/%d\n",
+           p->id, p->name, p->age, p->gender, p->contact, p->btype, p->disease, p->ondoc, p->address, p->medic , p->admissionDate.day, p->admissionDate.month, p->admissionDate.year);
+    printf("---------------------------\n");
+    delay(5000);
+}
+
+void rewritePatientsFile() {
+    FILE *fp = fopen("patients.dat", "wb");
+    if (fp != NULL) {
+        for (int i = 0; i < patient_count; i++) {
+            fwrite(&patients[i], sizeof(patient_t), 1, fp);
+        }
+        fclose(fp);
+    } else {
+        fprintf(stderr, "Warning: could not open patients.dat for rewrite.\n");
+    }
+}
+
+void addBillingItem() {
+    if (currentBill.itemCount >= MAX_ITEMS) {
+        fprintf(stderr, "Maximum billing items reached!\n");
+        return;
+    }
+    if (currentBill.patientId == 0) {
+        fprintf(stderr, "No current patient selected. Add a patient first (option 2).\n");
+        return;
+    }
+
+    BillingItem item;
+    printf("\n=== Add Billing Item ===\n");
+    printf("1. Accommodation\n2. Laboratory\n3. Pharmacy\n");
+    printf("Enter service category (1-3): ");
+    int category;
+    if (scanf("%d", &category) != 1) {
+        fprintf(stderr, "Invalid input.\n");
+        getchar();
+        return;
+    }
+    getchar();
+
+    item.itemId = currentBill.itemCount + 1;
+    memset(&item.service, 0, sizeof(item.service));
+    item.amount = 0.0f;
+
+    switch (category) {
+        case 1:
+            strcpy(item.serviceCategory, "ACCOMMODATION");
+            printf("Enter Ward Type (General/Private/ICU): ");
+            fgets(item.service.accommodation.wardType, sizeof(item.service.accommodation.wardType), stdin);
+            item.service.accommodation.wardType[strcspn(item.service.accommodation.wardType, "\n")] = '\0';
+            printf("Enter Days Stayed: ");
+            scanf("%d", &item.service.accommodation.daysStayed);
+            getchar();
+            break;
+        case 2:
+            strcpy(item.serviceCategory, "LABORATORY");
+            printf("Enter Test Name: ");
+            fgets(item.service.laboratory.testName, sizeof(item.service.laboratory.testName), stdin);
+            item.service.laboratory.testName[strcspn(item.service.laboratory.testName, "\n")] = '\0';
+            printf("Enter Department: ");
+            fgets(item.service.laboratory.department, sizeof(item.service.laboratory.department), stdin);
+            item.service.laboratory.department[strcspn(item.service.laboratory.department, "\n")] = '\0';
+            break;
+        case 3:
+            strcpy(item.serviceCategory, "PHARMACY");
+            printf("Enter Medicine Name: ");
+            fgets(item.service.pharmacy.medicineName, sizeof(item.service.pharmacy.medicineName), stdin);
+            item.service.pharmacy.medicineName[strcspn(item.service.pharmacy.medicineName, "\n")] = '\0';
+            printf("Enter Quantity: ");
+            scanf("%d", &item.service.pharmacy.quantity);
+            getchar();
+            break;
+        default:
+            fprintf(stderr, "Invalid category.\n");
+            return;
+    }
+
+    item.amount = calculateCharges(&item);
+
+    time_t t = time(NULL);
+    struct tm *tm_now = localtime(&t);
+    item.billDate.day = tm_now->tm_mday;
+    item.billDate.month = tm_now->tm_mon + 1;
+    item.billDate.year = tm_now->tm_year + 1900;
+
+    currentBill.items[currentBill.itemCount++] = item;
+    currentBill.totalAmount += item.amount;
+    printf("Billing item added successfully!\n");
+}
+
+float calculateCharges(BillingItem *item) {
+    float amount = 0.0f;
+
+    if (strcmp(item->serviceCategory, "ACCOMMODATION") == 0) {
+        if (strcmp(item->service.accommodation.wardType, "General") == 0)
+            amount = 500.0f * item->service.accommodation.daysStayed;
+        else if (strcmp(item->service.accommodation.wardType, "Private") == 0)
+            amount = 2000.0f * item->service.accommodation.daysStayed;
+        else if (strcmp(item->service.accommodation.wardType, "ICU") == 0)
+            amount = 5000.0f * item->service.accommodation.daysStayed;
+        else
+            amount = 700.0f * item->service.accommodation.daysStayed;
+    } else if (strcmp(item->serviceCategory, "LABORATORY") == 0) {
+        amount = 1000.0f;
+    } else if (strcmp(item->serviceCategory, "PHARMACY") == 0) {
+        amount = 100.0f * item->service.pharmacy.quantity;
+    }
+
+    return amount;
+}
+
+void generateBill() {
+    if (currentBill.itemCount == 0) {
+        fprintf(stderr, "No billing items to generate bill!\n");
+        return;
+    }
+    time_t t = time(NULL);
+    struct tm *tm_now = localtime(&t);
+    currentBill.billDate.day = tm_now->tm_mday;
+    currentBill.billDate.month = tm_now->tm_mon + 1;
+    currentBill.billDate.year = tm_now->tm_year + 1900;
+
+    saveToFileBill(&currentBill);
+    viewBill();
+
+    currentBill.itemCount = 0;
+    currentBill.totalAmount = 0.0f;
+    currentBill.patientId = 0;
+    currentBill.billId = 0;
+}
+
+void viewBill() {
+    if (currentBill.patientId == 0) {
+        delay(1000);
+        fprintf(stderr, "No current bill. Add a patient and billing items first.\n");
+        return;
+    }
+
+    delay(1000);
+    printf("\n=== Hospital Bill ===\n");
+    printf("Bill ID: %d\n", currentBill.billId);
+    printf("Patient ID: %d\n", currentBill.patientId);
+    printf("Patient Name: %s\n", currentPatient.name);
+    printf("Date: %d/%d/%d\n", currentBill.billDate.day, currentBill.billDate.month, currentBill.billDate.year);
+    delay(2000);
+    printf("\nBilling Items:\n");
+    printf("%-5s %-15s %-30s %-10s\n", "ID", "Category", "Description", "Amount");
+    printf("--------------------------------------------------------\n");
+
+    for (int i = 0; i < currentBill.itemCount; i++) {
+        BillingItem item = currentBill.items[i];
+        char description[80] = "";
+
+        if (strcmp(item.serviceCategory, "ACCOMMODATION") == 0) {
+            sprintf(description, "%s Ward - %d days",
+                    item.service.accommodation.wardType,
+                    item.service.accommodation.daysStayed);
+        } else if (strcmp(item.serviceCategory, "LABORATORY") == 0) {
+            sprintf(description, "%s - %s",
+                    item.service.laboratory.testName,
+                    item.service.laboratory.department);
+        } else if (strcmp(item.serviceCategory, "PHARMACY") == 0) {
+            sprintf(description, "%s - Qty: %d",
+                    item.service.pharmacy.medicineName,
+                    item.service.pharmacy.quantity);
+        }
+
+        printf("%-5d %-15s %-30s \u20B9%.2f\n",
+               item.itemId, item.serviceCategory, description, item.amount);
+    }
+
+    printf("--------------------------------------------------------\n");
+    printf("Total Amount: \u20B9%.2f\n", currentBill.totalAmount);
+}
+
+void saveToFileBill(Bill *bill) {
+    FILE *fp = fopen("bills.dat", "ab");
+    if (fp != NULL) {
+        fwrite(bill, sizeof(Bill), 1, fp);
+        fclose(fp);
+        printf("Bill saved successfully!\n");
+    } else {
+        fprintf(stderr, "Warning: could not open bills.dat for writing.\n");
+    }
+}
+
+void readFromFileBills() {
+    FILE *fp = fopen("bills.dat", "rb");
+    if (fp != NULL) {
+        Bill bill;
+        patient_t patient;
+        FILE *patientFp = fopen("patients.dat", "rb");
+        int billCount = 0;
+
+        printf("\n=== Previous Bills ===\n");
+
+        while (fread(&bill, sizeof(Bill), 1, fp) == 1) {
+            billCount++;
+            printf("\n----------------------------------------\n");
+            printf("Bill #%d\n", billCount);
+            printf("Bill ID: %d\n", bill.billId);
+            printf("Patient ID: %d\n", bill.patientId);
+
+            if (patientFp != NULL) {
+                rewind(patientFp);
+                while (fread(&patient, sizeof(patient_t), 1, patientFp) == 1) {
+                    if (patient.id == bill.patientId) {
+                        printf("Patient Name: %s\n", patient.name);
+                        break;
+                    }
+                }
+            }
+
+            printf("Date: %d/%d/%d\n", bill.billDate.day, bill.billDate.month, bill.billDate.year);
+
+            printf("\nBilling Items:\n");
+            printf("%-5s %-15s %-30s %-10s\n", "ID", "Category", "Description", "Amount");
+            printf("--------------------------------------------------------\n");
+
+            for (int i = 0; i < bill.itemCount; i++) {
+                BillingItem item = bill.items[i];
+                char description[80] = "";
+
+                if (strcmp(item.serviceCategory, "ACCOMMODATION") == 0) {
+                    sprintf(description, "%s Ward - %d days",
+                            item.service.accommodation.wardType,
+                            item.service.accommodation.daysStayed);
+                } else if (strcmp(item.serviceCategory, "LABORATORY") == 0) {
+                    sprintf(description, "%s - %s",
+                            item.service.laboratory.testName,
+                            item.service.laboratory.department);
+                } else if (strcmp(item.serviceCategory, "PHARMACY") == 0) {
+                    sprintf(description, "%s - Qty: %d",
+                            item.service.pharmacy.medicineName,
+                            item.service.pharmacy.quantity);
+                }
+
+                printf("%-5d %-15s %-30s \u20B9%.2f\n",
+                       item.itemId, item.serviceCategory, description, item.amount);
+            }
+
+            printf("--------------------------------------------------------\n");
+            printf("Total Amount: \u20B9%.2f\n", bill.totalAmount);
+        }
+
+        if (billCount == 0) {
+            printf("\nNo previous bills found.\n");
+        }
+
+        if (patientFp != NULL) fclose(patientFp);
+        fclose(fp);
+    } else {
+        printf("\nNo bill records found.\n");
+    }
+
+    printf("\nPress Enter to continue...");
+    getchar();
+    getchar();
+}
+
+void doctorUI() {
+    int choice;
+    do {
+        printf("\n--- Doctor Menu ---\n");
+        printf("1. View patient list\n");
+        printf("2. Search patient by ID\n");
+        printf("3. Add diagnosis / append medicines to patient\n");
+        printf("4. Return to main\n");
+        printf("Enter option (1-4): ");
+        if (scanf("%d", &choice) != 1) {
+            fprintf(stderr, "Bad input. Exiting doctor menu.\n");
+            return;
+        }
+        getchar();
+        if (choice == 1) viewpatient();
+        else if (choice == 2) {
+            int id;
+            printf("Enter patient ID: ");
+            if (scanf("%d", &id) != 1) { getchar(); continue; }
+            getchar();
+            int idx = searchPatientById(id);
+            if (idx == -1) 
+            fprintf(stderr, "Patient with ID %d not found.\n", id);
+            else printPatientDetails(idx);
+        } else if (choice == 3) {
+            int id;
+            printf("Enter patient ID to update: ");
+            if (scanf("%d", &id) != 1) 
+            { 
+                getchar(); 
+                continue; 
+            }
+            getchar();
+            int idx = searchPatientById(id);
+            if (idx == -1) {
+                fprintf(stderr, "Patient not found.\n");
+                continue;
+            }
+            char diag[200];
+            char meds[200];
+            printf("Enter short diagnosis (will replace disease field): ");
+            fgets(diag, sizeof(diag), stdin);
+            diag[strcspn(diag, "\n")] = '\0';
+            if (strlen(diag) > 0) 
+            strncpy(patients[idx].disease, diag, sizeof(patients[idx].disease)-1);
+
+            printf("Enter medicines/notes to append (comma separated): ");
+            fgets(meds, sizeof(meds), stdin);
+            meds[strcspn(meds, "\n")] = '\0';
+            if (strlen(meds) > 0) {
+                strncat(patients[idx].medic, " ; ", sizeof(patients[idx].medic) - strlen(patients[idx].medic) - 1);
+                strncat(patients[idx].medic, meds, sizeof(patients[idx].medic) - strlen(patients[idx].medic) - 1);
+            }
+
+            rewritePatientsFile();
+            printf("Patient record updated and saved.\n");
+        } else if (choice == 4) {
+            return;
+        } else {
+            fprintf(stderr, "Invalid choice.\n");
+        }
+    } while (1);
+}
+
+void staffUI() {
+    int choice;
+    do {
+        printf("\n--- Staff Menu ---\n");
+        printf("1. View patient list\n");
+        printf("2. Search patient by ID\n");
+        printf("3. Assign / change room for patient\n");
+        printf("4. Discharge patient (remove from active list)\n");
+        printf("5. Return to main\n");
+        printf("Enter option (1-5): ");
+        if (scanf("%d", &choice) != 1) { fprintf(stderr, "Bad input.\n"); return; }
+        getchar();
+        if (choice == 1) viewpatient();
+        else if (choice == 2) {
+            int id;
+            printf("Enter patient ID: ");
+            if (scanf("%d", &id) != 1) { getchar(); continue; }
+            getchar();
+            int idx = searchPatientById(id);
+            if (idx == -1) fprintf(stderr, "Patient with ID %d not found.\n", id);
+            else printPatientDetails(idx);
+        } else if (choice == 3) {
+            int id;
+            printf("Enter patient ID to assign room: ");
+            if (scanf("%d", &id) != 1) { getchar(); continue; }
+            getchar();
+            int idx = searchPatientById(id);
+            if (idx == -1) { fprintf(stderr, "Patient not found.\n"); continue; }
+            char room[20];
+            printf("Enter new room/ward: ");
+            fgets(room, sizeof(room), stdin);
+            room[strcspn(room, "\n")] = '\0';
+            strncpy(patients[idx].address, room, sizeof(patients[idx].address)-1);
+            rewritePatientsFile();
+            printf("Room assigned and saved.\n");
+        } else if (choice == 4) {
+            int id;
+            printf("Enter patient ID to discharge: ");
+            if (scanf("%d", &id) != 1) { getchar(); continue; }
+            getchar();
+            int idx = searchPatientById(id);
+            if (idx == -1) { fprintf(stderr, "Patient not found.\n"); continue; }
+            dischargePatientByIndex(idx);
+            printf("Patient discharged and removed from active list.\n");
+        } else if (choice == 5) {
+            return;
+        } else {
+            fprintf(stderr, "Invalid choice.\n");
+        }
+    } while (1);
+}
+
+void dischargePatientByIndex(int idx) {
+    if (idx < 0 || idx >= patient_count)
+     return;
+    FILE *fp = fopen("discharged.dat", "ab");
+    if (fp != NULL) {
+        fwrite(&patients[idx], sizeof(patient_t), 1, fp);
+        fclose(fp);
+    } else {
+        fprintf(stderr, "Warning: could not open discharged.dat\n");
+    }
+    for (int i = idx; i < patient_count - 1; i++)
+    {
+        patients[i] = patients[i+1];
+    }
+    patient_count--;
+    rewritePatientsFile();
+}
